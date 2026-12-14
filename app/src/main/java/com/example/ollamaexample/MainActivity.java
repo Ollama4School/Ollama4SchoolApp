@@ -43,6 +43,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView status;
     private EditText input;
     private EditText systemPromptInput;
+    private EditText serverUrlsInput;
     private LinearLayout messages;
     private LinearLayout chatHistoryList;
     private ScrollView chatScroll;
@@ -64,6 +65,7 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean stopRequested;
     private String connectedStatus;
     private volatile String systemPrompt;
+    private volatile String serverUrlsRaw;
     private ChatHistoryManager chatHistory;
 
     @Override
@@ -83,6 +85,7 @@ public class MainActivity extends AppCompatActivity {
         status = findViewById(R.id.status);
         input = findViewById(R.id.input);
         systemPromptInput = findViewById(R.id.system_prompt);
+        serverUrlsInput = findViewById(R.id.server_urls);
         messages = findViewById(R.id.messages);
         chatHistoryList = findViewById(R.id.chat_history_list);
         chatScroll = findViewById(R.id.chat_scroll);
@@ -101,6 +104,7 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         systemPrompt = preferences.getString(
                 getString(R.string.system_prompt_preference), getString(R.string.default_system_prompt));
+        serverUrlsRaw = preferences.getString(getString(R.string.server_urls_preference), "");
         ChatHistoryRepository historyRepository = new ChatHistoryRepository(
                 preferences,
                 getString(R.string.chat_history_preference),
@@ -121,6 +125,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         systemPromptInput.setText(systemPrompt);
+        serverUrlsInput.setText(serverUrlsRaw);
         chatTab.setOnClickListener(view -> showPage(chatContent));
         historyTab.setOnClickListener(view -> {
             renderChatHistory();
@@ -157,25 +162,41 @@ public class MainActivity extends AppCompatActivity {
         status.setOnClickListener(null);
         updateControls();
 
+        String[] customUrls = parseServerUrls(serverUrlsRaw);
         io.execute(() -> {
             try {
-                Ollama4School client = Ollama4School.connect(this);
-                client.setSystemPrompt(systemPrompt);
-                if (destroyed) {
-                    client.cancel();
-                    return;
+                Ollama4School client = ai;
+                if (customUrls.length > 0) {
+                    Ollama4School next = Ollama4School.connect(this, customUrls);
+                    next.setSystemPrompt(systemPrompt);
+                    if (destroyed) {
+                        next.cancel();
+                        return;
+                    }
+                    if (client != null) {
+                        client.cancel();
+                    }
+                    ai = next;
+                    client = next;
+                } else if (client != null) {
+                    client.refreshServers(this);
+                    client.setSystemPrompt(systemPrompt);
+                } else {
+                    client = Ollama4School.connect(this);
+                    client.setSystemPrompt(systemPrompt);
+                    if (destroyed) {
+                        client.cancel();
+                        return;
+                    }
+                    ai = client;
                 }
 
-                Ollama4School previousClient = ai;
-                ai = client;
-                if (previousClient != null) {
-                    previousClient.cancel();
-                }
+                Ollama4School activeClient = client;
                 runOnUiThread(() -> {
                     if (destroyed) {
                         return;
                     }
-                    connectedStatus = getString(R.string.status_connected, client.getServers().size());
+                    connectedStatus = getString(R.string.status_connected, activeClient.getServers().size());
                     status.setText(connectedStatus);
                     connectionAttemptInProgress = false;
                     updateControls();
@@ -259,7 +280,10 @@ public class MainActivity extends AppCompatActivity {
                     }
                     addToChatHistory(session, "assistant", responseText.toString());
                     renderChatHistory();
-                    status.setText(R.string.status_ready);
+                    String lastServer = client.getLastServer();
+                    status.setText(lastServer != null
+                            ? getString(R.string.status_answered_by, lastServer)
+                            : getString(R.string.status_ready));
                     finishRequest();
                 });
             } catch (IOException e) {
@@ -275,8 +299,6 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         answer.append("\n\n" + message);
                     }
-                    addToChatHistory(session, "assistant", message);
-                    renderChatHistory();
                     status.setText(R.string.status_ready);
                     finishRequest();
                     scrollToLatest();
@@ -390,14 +412,40 @@ public class MainActivity extends AppCompatActivity {
 
     private void saveSettings() {
         systemPrompt = systemPromptInput.getText().toString().trim();
+        String newServerUrls = serverUrlsInput.getText().toString().trim();
+        boolean urlsChanged = !newServerUrls.equals(serverUrlsRaw);
+        serverUrlsRaw = newServerUrls;
         getPreferences(MODE_PRIVATE).edit()
                 .putString(getString(R.string.system_prompt_preference), systemPrompt)
+                .putString(getString(R.string.server_urls_preference), serverUrlsRaw)
                 .apply();
         Ollama4School client = ai;
         if (client != null) {
             client.setSystemPrompt(systemPrompt);
         }
         showPage(chatContent);
+        if (urlsChanged) {
+            if (client != null && parseServerUrls(serverUrlsRaw).length == 0) {
+                ai = null;
+                client.cancel();
+            }
+            connect();
+        }
+    }
+
+    private static String[] parseServerUrls(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return new String[0];
+        }
+        String[] parts = raw.split(",");
+        List<String> urls = new ArrayList<>();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                urls.add(trimmed);
+            }
+        }
+        return urls.toArray(new String[0]);
     }
 
     private TextView addMessage(String role, String text, boolean fromUser) {
