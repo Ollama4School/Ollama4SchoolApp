@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">School AI Chat</string>
+    <string name="chat_title">School AI</string>
+    <string name="new_chat">New chat</string>
+    <string name="chat_tab">Chat</string>
+    <string name="settings_tab">Settings</string>
+    <string name="system_prompt_title">System prompt</string>
+    <string name="system_prompt_description">Set how the AI should behave in this chat. Changes apply to future messages.</string>
+    <string name="system_prompt_hint">Describe how the AI should respond...</string>
+    <string name="save_settings">Save settings</string>
+    <string name="default_system_prompt">You are a helpful school tutor. Explain ideas clearly and step by step, using age-appropriate language.</string>
+    <string name="system_prompt_preference">system_prompt</string>
+    <string name="status_connecting">Looking for AI computers...</string>
+    <string name="status_connected">Connected to %1$d AI computer(s)</string>
+    <string name="status_ready">Ready when you are</string>
+    <string name="status_thinking">Thinking...</string>
+    <string name="status_stopping">Stopping response...</string>
+    <string name="status_resetting">Starting a new chat...</string>
+    <string name="status_connection_failed">Can\'t reach an AI server: %1$s. Tap here to retry.</string>
+    <string name="message_hint">Ask a question...</string>
+    <string name="send">Send</string>
+    <string name="stop">Stop</string>
+    <string name="role_you">You</string>
+    <string name="role_ai">School AI</string>
+    <string name="response_stopped">Response stopped.</string>
+    <string name="response_failed">Couldn\'t get a response: %1$s</string>
+</resources>
