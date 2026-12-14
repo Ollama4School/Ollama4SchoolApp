@@ -271,7 +271,10 @@ public class MainActivity extends AppCompatActivity {
                     if (destroyed) {
                         return;
                     }
-                    addToChatHistory(session, "assistant", responseText.toString(), thinkingText.toString());
+                    addToChatHistory(session, "assistant", responseText.toString(), thinkingText.toString().trim());
+                    if (answerViews.thinkingBody != null) {
+                        answerViews.thinkingBody.setText(thinkingText.toString().trim());
+                    }
                     renderChatHistory();
                     String lastServer = client.getLastServer();
                     status.setText(lastServer != null
