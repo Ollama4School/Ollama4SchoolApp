@@ -10,6 +10,8 @@
     <string name="system_prompt_description">Set how the AI should behave in this chat. Changes apply to future messages.</string>
     <string name="system_prompt_hint">Describe how the AI should respond...</string>
     <string name="save_settings">Save settings</string>
+    <string name="thinking_show">Thinking ▸</string>
+    <string name="thinking_hide">Thinking ▾</string>
     <string name="default_system_prompt">You are a helpful school tutor. Explain ideas clearly and step by step, using age-appropriate language.</string>
     <string name="system_prompt_preference">system_prompt</string>
     <string name="chat_history_preference">chat_history</string>
@@ -21,6 +23,7 @@
     <string name="status_refresh_failed">Couldn\'t refresh PCs: %1$s. Existing connection is still available.</string>
     <string name="status_connected">Connected to %1$d AI computer(s)</string>
     <string name="status_ready">Ready when you are</string>
+    <string name="status_answered_by">Answered by %1$s</string>
     <string name="status_thinking">Thinking...</string>
     <string name="status_stopping">Stopping response...</string>
     <string name="status_resetting">Starting a new chat...</string>

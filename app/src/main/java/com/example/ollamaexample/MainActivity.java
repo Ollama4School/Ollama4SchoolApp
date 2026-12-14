@@ -159,28 +159,32 @@ public class MainActivity extends AppCompatActivity {
 
         io.execute(() -> {
             try {
-                Ollama4School client = Ollama4School.connect(this);
-                client.setSystemPrompt(systemPrompt);
-                if (destroyed) {
-                    client.cancel();
-                    return;
+                Ollama4School client = ai;
+                if (client != null) {
+                    client.refreshServers(this);
+                    client.setSystemPrompt(systemPrompt);
+                } else {
+                    client = Ollama4School.connect(this);
+                    client.setSystemPrompt(systemPrompt);
+                    if (destroyed) {
+                        client.cancel();
+                        return;
+                    }
+                    ai = client;
                 }
 
-                Ollama4School previousClient = ai;
-                ai = client;
-                if (previousClient != null) {
-                    previousClient.cancel();
-                }
+                Ollama4School activeClient = client;
                 runOnUiThread(() -> {
                     if (destroyed) {
                         return;
                     }
-                    connectedStatus = getString(R.string.status_connected, client.getServers().size());
+                    connectedStatus = getString(R.string.status_connected, activeClient.getServers().size());
                     status.setText(connectedStatus);
                     connectionAttemptInProgress = false;
                     updateControls();
                 });
             } catch (IOException e) {
+                Log.e("MainActivity", "connect() failed", e);
                 runOnUiThread(() -> {
                     if (destroyed) {
                         return;
@@ -208,12 +212,13 @@ public class MainActivity extends AppCompatActivity {
         }
 
         input.setText("");
-        addToChatHistory(session, "user", question);
+        addToChatHistory(session, "user", question, "");
         renderChatHistory();
-        addMessage(getString(R.string.role_you), question, true);
-        TextView answer = addMessage(getString(R.string.role_ai), "", false);
+        addMessage(getString(R.string.role_you), question, "", true);
+        MessageViews answerViews = addMessage(getString(R.string.role_ai), "", "", false);
         AtomicBoolean firstToken = new AtomicBoolean(true);
         StringBuilder responseText = new StringBuilder();
+        StringBuilder thinkingText = new StringBuilder();
         List<ChatMessage> requestHistory = new ArrayList<>(session.messages);
         stopRequested = false;
         busy = true;
@@ -234,9 +239,9 @@ public class MainActivity extends AppCompatActivity {
                             }
                             boolean followLatest = isNearBottom();
                             if (firstToken.getAndSet(false)) {
-                                answer.setText(token);
+                                answerViews.body.setText(token);
                             } else {
-                                answer.append(token);
+                                answerViews.body.append(token);
                             }
                             if (followLatest) {
                                 scrollToLatest();
@@ -246,9 +251,18 @@ public class MainActivity extends AppCompatActivity {
 
                     @Override
                     public void onThinking(String token) {
+                        thinkingText.append(token);
                         runOnUiThread(() -> {
                             if (!destroyed) {
                                 status.setText(R.string.status_thinking);
+                                if (answerViews.thinkingToggle != null && answerViews.thinkingBody != null) {
+                                    boolean followLatest = isNearBottom();
+                                    answerViews.thinkingToggle.setVisibility(View.VISIBLE);
+                                    answerViews.thinkingBody.append(token);
+                                    if (followLatest) {
+                                        scrollToLatest();
+                                    }
+                                }
                             }
                         });
                     }
@@ -257,9 +271,15 @@ public class MainActivity extends AppCompatActivity {
                     if (destroyed) {
                         return;
                     }
-                    addToChatHistory(session, "assistant", responseText.toString());
+                    addToChatHistory(session, "assistant", responseText.toString(), thinkingText.toString().trim());
+                    if (answerViews.thinkingBody != null) {
+                        answerViews.thinkingBody.setText(thinkingText.toString().trim());
+                    }
                     renderChatHistory();
-                    status.setText(R.string.status_ready);
+                    String lastServer = client.getLastServer();
+                    status.setText(lastServer != null
+                            ? getString(R.string.status_answered_by, lastServer)
+                            : getString(R.string.status_ready));
                     finishRequest();
                 });
             } catch (IOException e) {
@@ -271,12 +291,10 @@ public class MainActivity extends AppCompatActivity {
                             ? getString(R.string.response_stopped)
                             : getString(R.string.response_failed, e.getMessage());
                     if (firstToken.get()) {
-                        answer.setText(message);
+                        answerViews.body.setText(message);
                     } else {
-                        answer.append("\n\n" + message);
+                        answerViews.body.append("\n\n" + message);
                     }
-                    addToChatHistory(session, "assistant", message);
-                    renderChatHistory();
                     status.setText(R.string.status_ready);
                     finishRequest();
                     scrollToLatest();
@@ -322,7 +340,9 @@ public class MainActivity extends AppCompatActivity {
     private void setTabAppearance(MaterialButton tab, boolean selected) {
         tab.setSelected(selected);
         tab.setBackgroundTintList(ColorStateList.valueOf(selected ? 0xFF31558E : 0xFFE8ECF4));
-        tab.setTextColor(selected ? 0xFFFFFFFF : 0xFF31558E);
+        int fg = selected ? 0xFFFFFFFF : 0xFF31558E;
+        tab.setTextColor(fg);
+        tab.setIconTint(ColorStateList.valueOf(fg));
     }
 
     private void switchChat(String chatId) {
@@ -350,7 +370,8 @@ public class MainActivity extends AppCompatActivity {
         }
         for (ChatMessage message : session.messages) {
             boolean fromUser = "user".equals(message.role);
-            addMessage(getString(fromUser ? R.string.role_you : R.string.role_ai), message.content, fromUser);
+            addMessage(getString(fromUser ? R.string.role_you : R.string.role_ai),
+                    message.content, message.thinking, fromUser);
         }
     }
 
@@ -375,9 +396,9 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void addToChatHistory(ChatSession session, String role, String content) {
+    private void addToChatHistory(ChatSession session, String role, String content, String thinking) {
         try {
-            chatHistory.addMessage(session, role, content);
+            chatHistory.addMessage(session, role, content, thinking);
         } catch (org.json.JSONException e) {
             reportChatHistorySaveFailure(e);
         }
@@ -400,7 +421,19 @@ public class MainActivity extends AppCompatActivity {
         showPage(chatContent);
     }
 
-    private TextView addMessage(String role, String text, boolean fromUser) {
+    private static final class MessageViews {
+        final TextView body;
+        final TextView thinkingToggle;
+        final TextView thinkingBody;
+
+        MessageViews(TextView body, TextView thinkingToggle, TextView thinkingBody) {
+            this.body = body;
+            this.thinkingToggle = thinkingToggle;
+            this.thinkingBody = thinkingBody;
+        }
+    }
+
+    private MessageViews addMessage(String role, String text, String thinking, boolean fromUser) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(fromUser ? Gravity.END : Gravity.START);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -411,13 +444,52 @@ public class MainActivity extends AppCompatActivity {
         bubble.setBackground(createBubbleBackground(fromUser ? 0xFFDCE8FF : 0xFFFFFFFF));
         bubble.setElevation(dp(1));
 
+        int maxBubbleWidth = getResources().getDisplayMetrics().widthPixels * 4 / 5 - dp(28);
+
         TextView roleView = new TextView(this);
         roleView.setText(role);
         roleView.setTextColor(fromUser ? 0xFF31558E : 0xFF57637A);
         roleView.setTextSize(12);
         roleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        roleView.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 4 / 5 - dp(28));
+        roleView.setMaxWidth(maxBubbleWidth);
         bubble.addView(roleView);
+
+        TextView thinkingToggle = null;
+        TextView thinkingBody = null;
+        if (!fromUser) {
+            boolean hasThinking = thinking != null && !thinking.trim().isEmpty();
+            thinkingToggle = new TextView(this);
+            thinkingToggle.setText(R.string.thinking_show);
+            thinkingToggle.setTextColor(0xFF4B5E80);
+            thinkingToggle.setTextSize(12);
+            thinkingToggle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            thinkingToggle.setPadding(0, dp(4), 0, dp(4));
+            thinkingToggle.setVisibility(hasThinking ? View.VISIBLE : View.GONE);
+            bubble.addView(thinkingToggle);
+
+            thinkingBody = new TextView(this);
+            thinkingBody.setText(hasThinking ? thinking.trim() : "");
+            thinkingBody.setTextColor(0xFF57637A);
+            thinkingBody.setTextSize(13);
+            thinkingBody.setLineSpacing(dp(2), 1.0f);
+            thinkingBody.setTextIsSelectable(true);
+            thinkingBody.setPadding(dp(10), dp(8), dp(10), dp(8));
+            thinkingBody.setBackground(createBubbleBackground(0xFFF1F4FA));
+            thinkingBody.setMaxWidth(maxBubbleWidth);
+            thinkingBody.setVisibility(View.GONE);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tp.bottomMargin = dp(6);
+            bubble.addView(thinkingBody, tp);
+
+            final TextView toggleRef = thinkingToggle;
+            final TextView bodyRef = thinkingBody;
+            thinkingToggle.setOnClickListener(v -> {
+                boolean show = bodyRef.getVisibility() != View.VISIBLE;
+                bodyRef.setVisibility(show ? View.VISIBLE : View.GONE);
+                toggleRef.setText(show ? R.string.thinking_hide : R.string.thinking_show);
+            });
+        }
 
         TextView body = new TextView(this);
         body.setText(text);
@@ -425,7 +497,7 @@ public class MainActivity extends AppCompatActivity {
         body.setTextSize(16);
         body.setLineSpacing(dp(2), 1.0f);
         body.setTextIsSelectable(true);
-        body.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 4 / 5 - dp(28));
+        body.setMaxWidth(maxBubbleWidth);
         bubble.addView(body);
 
         row.addView(bubble, new LinearLayout.LayoutParams(
@@ -435,7 +507,7 @@ public class MainActivity extends AppCompatActivity {
         rowParams.bottomMargin = dp(12);
         messages.addView(row, rowParams);
         scrollToLatest();
-        return body;
+        return new MessageViews(body, thinkingToggle, thinkingBody);
     }
 
     private GradientDrawable createBubbleBackground(int color) {
