@@ -130,7 +130,7 @@
                 android:background="@drawable/input_background"
                 android:hint="@string/message_hint"
                 android:imeOptions="actionSend"
-                android:inputType="text"
+                android:inputType="textCapSentences|textMultiLine"
                 android:maxLines="3"
                 android:minHeight="48dp"
                 android:paddingStart="14dp"
