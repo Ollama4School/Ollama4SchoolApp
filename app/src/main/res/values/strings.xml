@@ -10,10 +10,8 @@
     <string name="system_prompt_description">Set how the AI should behave in this chat. Changes apply to future messages.</string>
     <string name="system_prompt_hint">Describe how the AI should respond...</string>
     <string name="save_settings">Save settings</string>
-    <string name="server_urls_title">Server URLs (optional)</string>
-    <string name="server_urls_description">Leave empty for automatic Wi-Fi discovery. For the emulator or fixed PCs, enter comma-separated URLs.</string>
-    <string name="server_urls_hint">http://10.0.2.2:11434</string>
-    <string name="server_urls_preference">server_urls</string>
+    <string name="thinking_show">Thinking ▸</string>
+    <string name="thinking_hide">Thinking ▾</string>
     <string name="default_system_prompt">You are a helpful school tutor. Explain ideas clearly and step by step, using age-appropriate language.</string>
     <string name="system_prompt_preference">system_prompt</string>
     <string name="chat_history_preference">chat_history</string>

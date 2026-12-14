@@ -35,7 +35,9 @@ final class ChatHistoryRepository {
             for (int j = 0; j < jsonMessages.length(); j++) {
                 JSONObject message = jsonMessages.getJSONObject(j);
                 session.messages.add(new ChatMessage(
-                        message.getString("role"), message.getString("content")));
+                        message.getString("role"),
+                        message.getString("content"),
+                        message.optString("thinking", "")));
             }
             sessions.add(session);
         }
@@ -57,6 +59,9 @@ final class ChatHistoryRepository {
                 JSONObject jsonMessage = new JSONObject();
                 jsonMessage.put("role", message.role);
                 jsonMessage.put("content", message.content);
+                if (!message.thinking.isEmpty()) {
+                    jsonMessage.put("thinking", message.thinking);
+                }
                 jsonMessages.put(jsonMessage);
             }
             item.put("messages", jsonMessages);

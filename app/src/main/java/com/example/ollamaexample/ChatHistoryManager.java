@@ -59,6 +59,10 @@ final class ChatHistoryManager {
     }
 
     void addMessage(ChatSession session, String role, String content) throws JSONException {
+        addMessage(session, role, content, "");
+    }
+
+    void addMessage(ChatSession session, String role, String content, String thinking) throws JSONException {
         if (!sessions.contains(session)) {
             throw new IllegalArgumentException("Chat does not belong to this history");
         }
@@ -67,7 +71,7 @@ final class ChatHistoryManager {
                     ? content.substring(0, 42).trim() + "..."
                     : content;
         }
-        session.messages.add(new ChatMessage(role, content));
+        session.messages.add(new ChatMessage(role, content, thinking));
         save();
     }
 
