@@ -2,7 +2,9 @@
     <string name="app_name">School AI Chat</string>
     <string name="chat_title">School AI</string>
     <string name="new_chat">New chat</string>
+    <string name="refresh_pcs">Refresh PCs</string>
     <string name="chat_tab">Chat</string>
+    <string name="history_tab">History</string>
     <string name="settings_tab">Settings</string>
     <string name="system_prompt_title">System prompt</string>
     <string name="system_prompt_description">Set how the AI should behave in this chat. Changes apply to future messages.</string>
@@ -10,7 +12,13 @@
     <string name="save_settings">Save settings</string>
     <string name="default_system_prompt">You are a helpful school tutor. Explain ideas clearly and step by step, using age-appropriate language.</string>
     <string name="system_prompt_preference">system_prompt</string>
+    <string name="chat_history_preference">chat_history</string>
+    <string name="current_chat_preference">current_chat_id</string>
+    <string name="chat_history_load_failed">Couldn\'t load saved chat history.</string>
+    <string name="chat_history_save_failed">Couldn\'t save chat history.</string>
     <string name="status_connecting">Looking for AI computers...</string>
+    <string name="status_searching_pcs">Searching for PCs...</string>
+    <string name="status_refresh_failed">Couldn\'t refresh PCs: %1$s. Existing connection is still available.</string>
     <string name="status_connected">Connected to %1$d AI computer(s)</string>
     <string name="status_ready">Ready when you are</string>
     <string name="status_thinking">Thinking...</string>

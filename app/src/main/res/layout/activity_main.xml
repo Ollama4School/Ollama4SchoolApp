@@ -42,14 +42,28 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
         android:layout_marginTop="4dp"
-        android:layout_marginEnd="20dp"
+        android:layout_marginEnd="8dp"
         android:accessibilityLiveRegion="polite"
         android:text="@string/status_connecting"
         android:textColor="#5E6880"
         android:textSize="13sp"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/refresh_pcs"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/title" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/refresh_pcs"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp"
+        android:enabled="false"
+        android:minHeight="40dp"
+        android:text="@string/refresh_pcs"
+        android:textAllCaps="false"
+        app:layout_constraintBottom_toBottomOf="@id/status"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/status" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/chat_tab"
@@ -61,9 +75,23 @@
         android:layout_marginEnd="4dp"
         android:text="@string/chat_tab"
         android:textAllCaps="false"
-        app:layout_constraintEnd_toStartOf="@id/settings_tab"
+        app:layout_constraintEnd_toStartOf="@id/history_tab"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/status" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/history_tab"
+        style="@style/Widget.Material3.Button"
+        android:layout_width="0dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:text="@string/history_tab"
+        android:textAllCaps="false"
+        app:layout_constraintBottom_toBottomOf="@id/chat_tab"
+        app:layout_constraintEnd_toStartOf="@id/settings_tab"
+        app:layout_constraintStart_toEndOf="@id/chat_tab"
+        app:layout_constraintTop_toTopOf="@id/chat_tab" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/settings_tab"
@@ -76,7 +104,7 @@
         android:textAllCaps="false"
         app:layout_constraintBottom_toBottomOf="@id/chat_tab"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/chat_tab"
+        app:layout_constraintStart_toEndOf="@id/history_tab"
         app:layout_constraintTop_toTopOf="@id/chat_tab" />
 
     <LinearLayout
@@ -163,6 +191,28 @@
                 android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/history_content"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:fillViewport="true"
+        android:paddingStart="20dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/chat_tab">
+
+        <LinearLayout
+            android:id="@+id/chat_history_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
 
     <LinearLayout
         android:id="@+id/settings_content"

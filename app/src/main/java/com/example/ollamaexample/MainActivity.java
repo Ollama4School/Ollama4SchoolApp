@@ -13,6 +13,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.util.Log;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -25,6 +27,8 @@ import com.ollama4school.Ollama4School;
 import com.ollama4school.OllamaOkHttpClient;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class MainActivity extends AppCompatActivity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final OllamaChatService chatService = new OllamaChatService();
     private volatile Ollama4School ai;
     private volatile boolean destroyed;
 
@@ -39,15 +44,19 @@ public class MainActivity extends AppCompatActivity {
     private EditText input;
     private EditText systemPromptInput;
     private LinearLayout messages;
+    private LinearLayout chatHistoryList;
     private ScrollView chatScroll;
     private MaterialButton chatTab;
+    private MaterialButton historyTab;
     private MaterialButton settingsTab;
     private View chatContent;
+    private View historyContent;
     private View settingsContent;
     private MaterialButton sendButton;
     private MaterialButton stopButton;
     private MaterialButton newChatButton;
     private MaterialButton saveSettingsButton;
+    private MaterialButton refreshButton;
 
     private boolean busy;
     private boolean streaming;
@@ -55,6 +64,7 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean stopRequested;
     private String connectedStatus;
     private volatile String systemPrompt;
+    private ChatHistoryManager chatHistory;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,27 +84,57 @@ public class MainActivity extends AppCompatActivity {
         input = findViewById(R.id.input);
         systemPromptInput = findViewById(R.id.system_prompt);
         messages = findViewById(R.id.messages);
+        chatHistoryList = findViewById(R.id.chat_history_list);
         chatScroll = findViewById(R.id.chat_scroll);
         chatTab = findViewById(R.id.chat_tab);
+        historyTab = findViewById(R.id.history_tab);
         settingsTab = findViewById(R.id.settings_tab);
         chatContent = findViewById(R.id.chat_content);
+        historyContent = findViewById(R.id.history_content);
         settingsContent = findViewById(R.id.settings_content);
         sendButton = findViewById(R.id.send);
         stopButton = findViewById(R.id.stop);
         newChatButton = findViewById(R.id.new_chat);
         saveSettingsButton = findViewById(R.id.save_settings);
+        refreshButton = findViewById(R.id.refresh_pcs);
 
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         systemPrompt = preferences.getString(
                 getString(R.string.system_prompt_preference), getString(R.string.default_system_prompt));
+        ChatHistoryRepository historyRepository = new ChatHistoryRepository(
+                preferences,
+                getString(R.string.chat_history_preference),
+                getString(R.string.current_chat_preference));
+        try {
+            chatHistory = new ChatHistoryManager(historyRepository, getString(R.string.new_chat));
+        } catch (org.json.JSONException e) {
+            Log.e("MainActivity", "Could not load chat history", e);
+            Toast.makeText(this, R.string.chat_history_load_failed, Toast.LENGTH_LONG).show();
+            preferences.edit()
+                    .remove(getString(R.string.chat_history_preference))
+                    .remove(getString(R.string.current_chat_preference))
+                    .apply();
+            try {
+                chatHistory = new ChatHistoryManager(historyRepository, getString(R.string.new_chat));
+            } catch (org.json.JSONException retryError) {
+                throw new IllegalStateException("Could not initialize chat history", retryError);
+            }
+        }
         systemPromptInput.setText(systemPrompt);
-        chatTab.setOnClickListener(view -> showTab(true));
-        settingsTab.setOnClickListener(view -> showTab(false));
+        chatTab.setOnClickListener(view -> showPage(chatContent));
+        historyTab.setOnClickListener(view -> {
+            renderChatHistory();
+            showPage(historyContent);
+        });
+        settingsTab.setOnClickListener(view -> showPage(settingsContent));
         saveSettingsButton.setOnClickListener(view -> saveSettings());
-        showTab(true);
+        renderMessages();
+        renderChatHistory();
+        showPage(chatContent);
         sendButton.setOnClickListener(view -> sendQuestion());
         stopButton.setOnClickListener(view -> stopResponse());
         newChatButton.setOnClickListener(view -> startNewChat());
+        refreshButton.setOnClickListener(view -> connect());
         input.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 sendQuestion();
@@ -108,13 +148,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void connect() {
-        if (connectionAttemptInProgress || destroyed) {
+        if (connectionAttemptInProgress || destroyed || busy) {
             return;
         }
 
         connectionAttemptInProgress = true;
-        status.setText(R.string.status_connecting);
+        status.setText(R.string.status_searching_pcs);
         status.setOnClickListener(null);
+        updateControls();
 
         io.execute(() -> {
             try {
@@ -125,7 +166,11 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
 
+                Ollama4School previousClient = ai;
                 ai = client;
+                if (previousClient != null) {
+                    previousClient.cancel();
+                }
                 runOnUiThread(() -> {
                     if (destroyed) {
                         return;
@@ -141,9 +186,14 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     connectionAttemptInProgress = false;
-                    status.setText(getString(R.string.status_connection_failed, e.getMessage()));
+                    if (ai == null) {
+                        status.setText(getString(R.string.status_connection_failed, e.getMessage()));
+                    } else {
+                        status.setText(getString(R.string.status_refresh_failed, e.getMessage()));
+                    }
                     status.setOnClickListener(view -> connect());
                     status.setClickable(true);
+                    updateControls();
                 });
             }
         });
@@ -152,14 +202,19 @@ public class MainActivity extends AppCompatActivity {
     private void sendQuestion() {
         String question = input.getText().toString().trim();
         Ollama4School client = ai;
-        if (question.isEmpty() || client == null || busy) {
+        ChatSession session = chatHistory.getCurrentChat();
+        if (question.isEmpty() || client == null || session == null || busy) {
             return;
         }
 
         input.setText("");
+        addToChatHistory(session, "user", question);
+        renderChatHistory();
         addMessage(getString(R.string.role_you), question, true);
         TextView answer = addMessage(getString(R.string.role_ai), "", false);
         AtomicBoolean firstToken = new AtomicBoolean(true);
+        StringBuilder responseText = new StringBuilder();
+        List<ChatMessage> requestHistory = new ArrayList<>(session.messages);
         stopRequested = false;
         busy = true;
         streaming = true;
@@ -168,9 +223,11 @@ public class MainActivity extends AppCompatActivity {
 
         io.execute(() -> {
             try {
-                client.askStream(question, new OllamaOkHttpClient.StreamListener() {
+                chatService.streamResponse(client, systemPrompt, requestHistory,
+                        new OllamaOkHttpClient.StreamListener() {
                     @Override
                     public void onContent(String token) {
+                        responseText.append(token);
                         runOnUiThread(() -> {
                             if (destroyed) {
                                 return;
@@ -200,6 +257,8 @@ public class MainActivity extends AppCompatActivity {
                     if (destroyed) {
                         return;
                     }
+                    addToChatHistory(session, "assistant", responseText.toString());
+                    renderChatHistory();
                     status.setText(R.string.status_ready);
                     finishRequest();
                 });
@@ -216,6 +275,8 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         answer.append("\n\n" + message);
                     }
+                    addToChatHistory(session, "assistant", message);
+                    renderChatHistory();
                     status.setText(R.string.status_ready);
                     finishRequest();
                     scrollToLatest();
@@ -235,37 +296,96 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startNewChat() {
-        Ollama4School client = ai;
-        if (client == null || busy) {
+        if (busy) {
             return;
         }
 
-        busy = true;
-        status.setText(R.string.status_resetting);
-        updateControls();
-        io.execute(() -> {
-            client.reset();
-            runOnUiThread(() -> {
-                if (destroyed) {
-                    return;
-                }
-                messages.removeAllViews();
-                busy = false;
-                status.setText(connectedStatus);
-                updateControls();
-            });
-        });
+        try {
+            chatHistory.createChat();
+        } catch (org.json.JSONException e) {
+            reportChatHistorySaveFailure(e);
+        }
+        renderMessages();
+        renderChatHistory();
+        showPage(chatContent);
     }
 
-    private void showTab(boolean showChat) {
-        chatContent.setVisibility(showChat ? View.VISIBLE : View.GONE);
-        settingsContent.setVisibility(showChat ? View.GONE : View.VISIBLE);
-        chatTab.setSelected(showChat);
-        settingsTab.setSelected(!showChat);
-        chatTab.setBackgroundTintList(ColorStateList.valueOf(showChat ? 0xFF31558E : 0xFFE8ECF4));
-        settingsTab.setBackgroundTintList(ColorStateList.valueOf(showChat ? 0xFFE8ECF4 : 0xFF31558E));
-        chatTab.setTextColor(showChat ? 0xFFFFFFFF : 0xFF31558E);
-        settingsTab.setTextColor(showChat ? 0xFF31558E : 0xFFFFFFFF);
+    private void showPage(View page) {
+        chatContent.setVisibility(page == chatContent ? View.VISIBLE : View.GONE);
+        historyContent.setVisibility(page == historyContent ? View.VISIBLE : View.GONE);
+        settingsContent.setVisibility(page == settingsContent ? View.VISIBLE : View.GONE);
+        setTabAppearance(chatTab, page == chatContent);
+        setTabAppearance(historyTab, page == historyContent);
+        setTabAppearance(settingsTab, page == settingsContent);
+    }
+
+    private void setTabAppearance(MaterialButton tab, boolean selected) {
+        tab.setSelected(selected);
+        tab.setBackgroundTintList(ColorStateList.valueOf(selected ? 0xFF31558E : 0xFFE8ECF4));
+        tab.setTextColor(selected ? 0xFFFFFFFF : 0xFF31558E);
+    }
+
+    private void switchChat(String chatId) {
+        if (busy) {
+            return;
+        }
+        try {
+            chatHistory.selectChat(chatId);
+        } catch (org.json.JSONException e) {
+            reportChatHistorySaveFailure(e);
+        } catch (IllegalArgumentException e) {
+            Log.e("MainActivity", "Could not switch chat", e);
+            return;
+        }
+        renderMessages();
+        renderChatHistory();
+        showPage(chatContent);
+    }
+
+    private void renderMessages() {
+        messages.removeAllViews();
+        ChatSession session = chatHistory.getCurrentChat();
+        if (session == null) {
+            return;
+        }
+        for (ChatMessage message : session.messages) {
+            boolean fromUser = "user".equals(message.role);
+            addMessage(getString(fromUser ? R.string.role_you : R.string.role_ai), message.content, fromUser);
+        }
+    }
+
+    private void renderChatHistory() {
+        chatHistoryList.removeAllViews();
+        ChatSession currentChat = chatHistory.getCurrentChat();
+        for (ChatSession session : chatHistory.getSessions()) {
+            MaterialButton chatButton = new MaterialButton(this);
+            boolean selected = currentChat != null && session.id.equals(currentChat.id);
+            chatButton.setText(session.title);
+            chatButton.setAllCaps(false);
+            chatButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            chatButton.setMaxLines(2);
+            chatButton.setBackgroundTintList(
+                    ColorStateList.valueOf(selected ? 0xFFDCE8FF : 0xFFFFFFFF));
+            chatButton.setTextColor(0xFF17213A);
+            chatButton.setOnClickListener(view -> switchChat(session.id));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(8);
+            chatHistoryList.addView(chatButton, params);
+        }
+    }
+
+    private void addToChatHistory(ChatSession session, String role, String content) {
+        try {
+            chatHistory.addMessage(session, role, content);
+        } catch (org.json.JSONException e) {
+            reportChatHistorySaveFailure(e);
+        }
+    }
+
+    private void reportChatHistorySaveFailure(org.json.JSONException error) {
+        Log.e("MainActivity", "Could not save chat history", error);
+        Toast.makeText(this, R.string.chat_history_save_failed, Toast.LENGTH_LONG).show();
     }
 
     private void saveSettings() {
@@ -277,7 +397,7 @@ public class MainActivity extends AppCompatActivity {
         if (client != null) {
             client.setSystemPrompt(systemPrompt);
         }
-        showTab(true);
+        showPage(chatContent);
     }
 
     private TextView addMessage(String role, String text, boolean fromUser) {
@@ -327,8 +447,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void updateControls() {
         sendButton.setEnabled(ai != null && !busy);
-        newChatButton.setEnabled(ai != null && !busy);
+        newChatButton.setEnabled(!busy);
         saveSettingsButton.setEnabled(!busy);
+        refreshButton.setEnabled(!busy && !connectionAttemptInProgress);
+        historyTab.setEnabled(!busy);
         sendButton.setVisibility(streaming ? View.GONE : View.VISIBLE);
         stopButton.setVisibility(streaming ? View.VISIBLE : View.GONE);
     }
