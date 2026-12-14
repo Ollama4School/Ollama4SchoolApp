@@ -51,26 +51,12 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@id/title" />
 
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="10dp"
-        android:accessibilityLiveRegion="polite"
-        android:text="@string/status_connecting"
-        android:textColor="#5E6880"
-        android:textSize="13sp"
-        app:layout_constraintEnd_toStartOf="@id/refresh_pcs"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/title" />
-
     <com.google.android.material.button.MaterialButton
         android:id="@+id/refresh_pcs"
         style="@style/Widget.Material3.Button.TonalButton"
         android:layout_width="wrap_content"
         android:layout_height="36dp"
+        android:layout_marginTop="8dp"
         android:layout_marginEnd="16dp"
         android:enabled="false"
         android:insetTop="0dp"
@@ -90,9 +76,23 @@
         app:iconPadding="6dp"
         app:iconSize="15dp"
         app:iconTint="#1F3E72"
-        app:layout_constraintBottom_toBottomOf="@id/status"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@id/status" />
+        app:layout_constraintTop_toBottomOf="@id/new_chat" />
+
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="10dp"
+        android:accessibilityLiveRegion="polite"
+        android:text="@string/status_connecting"
+        android:textColor="#5E6880"
+        android:textSize="13sp"
+        app:layout_constraintBottom_toBottomOf="@id/refresh_pcs"
+        app:layout_constraintEnd_toStartOf="@id/refresh_pcs"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/refresh_pcs" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/chat_tab"
@@ -100,7 +100,7 @@
         android:layout_width="0dp"
         android:layout_height="42dp"
         android:layout_marginStart="16dp"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="12dp"
         android:layout_marginEnd="6dp"
         android:insetTop="0dp"
         android:insetBottom="0dp"
@@ -118,7 +118,7 @@
         app:iconSize="15dp"
         app:layout_constraintEnd_toStartOf="@id/history_tab"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/status" />
+        app:layout_constraintTop_toBottomOf="@id/refresh_pcs" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/history_tab"
