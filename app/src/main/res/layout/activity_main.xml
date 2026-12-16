@@ -182,6 +182,47 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/chat_tab">
 
+        <!-- This chat's own system prompt: a one-line preview and a button to edit it -->
+        <LinearLayout
+            android:id="@+id/chat_prompt_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="10dp"
+            android:layout_marginEnd="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/chat_prompt_preview"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#5E6880"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/edit_chat_prompt"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginStart="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="36dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="14dp"
+                android:text="@string/chat_prompt_button"
+                android:textAllCaps="false"
+                android:textColor="#1F3E72"
+                android:textSize="13sp"
+                app:backgroundTint="#E8ECF4"
+                app:cornerRadius="10dp" />
+        </LinearLayout>
+
         <ScrollView
             android:id="@+id/chat_scroll"
             android:layout_width="match_parent"

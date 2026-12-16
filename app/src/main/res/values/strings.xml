@@ -6,8 +6,8 @@
     <string name="chat_tab">Chat</string>
     <string name="history_tab">History</string>
     <string name="settings_tab">Settings</string>
-    <string name="system_prompt_title">System prompt</string>
-    <string name="system_prompt_description">Set how the AI should behave in this chat. Changes apply to future messages.</string>
+    <string name="system_prompt_title">Default system prompt</string>
+    <string name="system_prompt_description">New chats start with this prompt. To change how the AI behaves in one chat, use the \"Chat prompt\" button above that chat.</string>
     <string name="system_prompt_hint">Describe how the AI should respond...</string>
     <string name="model_title">Model</string>
     <string name="model_description">Models loaded in memory are listed first and answer without a loading delay. Only models installed on every PC are shown.</string>
@@ -32,6 +32,16 @@
     <string name="status_stopping">Stopping response...</string>
     <string name="status_resetting">Starting a new chat...</string>
     <string name="status_connection_failed">Can\'t reach an AI server: %1$s. Tap here to retry.</string>
+    <string name="chat_prompt_button">Chat prompt</string>
+    <string name="chat_prompt_preview">Prompt: %1$s</string>
+    <string name="chat_prompt_empty">No system prompt</string>
+    <string name="chat_prompt_dialog_title">System prompt for this chat</string>
+    <string name="chat_prompt_dialog_message">Only this chat uses it. Changes apply to the next messages.</string>
+    <string name="chat_prompt_save">Save</string>
+    <string name="chat_prompt_cancel">Cancel</string>
+    <string name="chat_prompt_reset">Use default</string>
+    <string name="status_permission_needed">Allow \"local network\" access so the app can find the AI computers. Tap here to ask again.</string>
+    <string name="status_permission_settings">Local network access is off. Turn it on in Settings › Apps › School AI Chat › Permissions, then tap here.</string>
     <string name="message_hint">Ask a question...</string>
     <string name="send">Send</string>
     <string name="stop">Stop</string>

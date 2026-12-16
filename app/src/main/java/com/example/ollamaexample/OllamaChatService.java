@@ -14,7 +14,9 @@ final class OllamaChatService {
             List<ChatMessage> history,
             OllamaOkHttpClient.StreamListener listener) throws IOException {
         ArrayList<OllamaOkHttpClient.Message> requestMessages = new ArrayList<>();
-        requestMessages.add(OllamaOkHttpClient.Message.system(systemPrompt));
+        if (systemPrompt != null && !systemPrompt.isEmpty()) {
+            requestMessages.add(OllamaOkHttpClient.Message.system(systemPrompt));
+        }
         for (ChatMessage message : history) {
             requestMessages.add(new OllamaOkHttpClient.Message(message.role, message.content));
         }

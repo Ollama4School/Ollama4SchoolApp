@@ -20,7 +20,8 @@ final class ChatHistoryRepository {
         this.currentChatKey = currentChatKey;
     }
 
-    List<ChatSession> load() throws JSONException {
+    /** Chats saved before per-chat prompts existed get {@code defaultSystemPrompt}. */
+    List<ChatSession> load(String defaultSystemPrompt) throws JSONException {
         ArrayList<ChatSession> sessions = new ArrayList<>();
         String saved = preferences.getString(historyKey, null);
         if (saved == null) {
@@ -30,7 +31,8 @@ final class ChatHistoryRepository {
         JSONArray jsonSessions = new JSONArray(saved);
         for (int i = 0; i < jsonSessions.length(); i++) {
             JSONObject item = jsonSessions.getJSONObject(i);
-            ChatSession session = new ChatSession(item.getString("id"), item.getString("title"));
+            ChatSession session = new ChatSession(item.getString("id"), item.getString("title"),
+                    item.has("systemPrompt") ? item.getString("systemPrompt") : defaultSystemPrompt);
             JSONArray jsonMessages = item.getJSONArray("messages");
             for (int j = 0; j < jsonMessages.length(); j++) {
                 JSONObject message = jsonMessages.getJSONObject(j);
@@ -54,6 +56,7 @@ final class ChatHistoryRepository {
             JSONObject item = new JSONObject();
             item.put("id", session.id);
             item.put("title", session.title);
+            item.put("systemPrompt", session.systemPrompt);
             JSONArray jsonMessages = new JSONArray();
             for (ChatMessage message : session.messages) {
                 JSONObject jsonMessage = new JSONObject();

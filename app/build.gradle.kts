@@ -33,7 +33,7 @@ android {
 }
 
 dependencies {
-    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha13")
+    implementation("com.github.Ollama4School:Ollama4School:v1.0.0-alpha14")
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)

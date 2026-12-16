@@ -12,11 +12,15 @@ final class ChatHistoryManager {
     private final String newChatTitle;
     private final ArrayList<ChatSession> sessions = new ArrayList<>();
     private String currentChatId;
+    /** Prompt that new chats start with (the one set in Settings). */
+    private String defaultSystemPrompt;
 
-    ChatHistoryManager(ChatHistoryRepository repository, String newChatTitle) throws JSONException {
+    ChatHistoryManager(ChatHistoryRepository repository, String newChatTitle,
+                       String defaultSystemPrompt) throws JSONException {
         this.repository = repository;
         this.newChatTitle = newChatTitle;
-        sessions.addAll(repository.load());
+        this.defaultSystemPrompt = defaultSystemPrompt;
+        sessions.addAll(repository.load(defaultSystemPrompt));
         currentChatId = repository.loadCurrentChatId();
         if (getCurrentChat() == null) {
             if (sessions.isEmpty()) {
@@ -75,8 +79,26 @@ final class ChatHistoryManager {
         save();
     }
 
+    /** Changes how the AI behaves in this one chat (future messages only). */
+    void setSystemPrompt(ChatSession session, String systemPrompt) throws JSONException {
+        if (!sessions.contains(session)) {
+            throw new IllegalArgumentException("Chat does not belong to this history");
+        }
+        session.systemPrompt = systemPrompt;
+        save();
+    }
+
+    String getDefaultSystemPrompt() {
+        return defaultSystemPrompt;
+    }
+
+    /** Only affects chats created from now on. */
+    void setDefaultSystemPrompt(String defaultSystemPrompt) {
+        this.defaultSystemPrompt = defaultSystemPrompt;
+    }
+
     private ChatSession createSession() {
-        return new ChatSession(UUID.randomUUID().toString(), newChatTitle);
+        return new ChatSession(UUID.randomUUID().toString(), newChatTitle, defaultSystemPrompt);
     }
 
     private void save() throws JSONException {

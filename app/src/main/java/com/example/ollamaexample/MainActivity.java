@@ -3,7 +3,10 @@ package com.example.ollamaexample;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.provider.Settings;
 import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
@@ -19,6 +22,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.util.Log;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -68,7 +74,10 @@ public class MainActivity extends AppCompatActivity {
     private boolean connectionAttemptInProgress;
     private volatile boolean stopRequested;
     private String connectedStatus;
-    private volatile String systemPrompt;
+    /** Prompt new chats start with (Settings tab). Each chat keeps its own copy in ChatSession. */
+    private String defaultSystemPrompt;
+    private TextView chatPromptPreview;
+    private MaterialButton editChatPromptButton;
     private ChatHistoryManager chatHistory;
 
     @Override
@@ -105,14 +114,15 @@ public class MainActivity extends AppCompatActivity {
         refreshButton = findViewById(R.id.refresh_pcs);
 
         SharedPreferences preferences = getPreferences(MODE_PRIVATE);
-        systemPrompt = preferences.getString(
+        defaultSystemPrompt = preferences.getString(
                 getString(R.string.system_prompt_preference), getString(R.string.default_system_prompt));
         ChatHistoryRepository historyRepository = new ChatHistoryRepository(
                 preferences,
                 getString(R.string.chat_history_preference),
                 getString(R.string.current_chat_preference));
         try {
-            chatHistory = new ChatHistoryManager(historyRepository, getString(R.string.new_chat));
+            chatHistory = new ChatHistoryManager(historyRepository, getString(R.string.new_chat),
+                    defaultSystemPrompt);
         } catch (org.json.JSONException e) {
             Log.e("MainActivity", "Could not load chat history", e);
             Toast.makeText(this, R.string.chat_history_load_failed, Toast.LENGTH_LONG).show();
@@ -121,12 +131,16 @@ public class MainActivity extends AppCompatActivity {
                     .remove(getString(R.string.current_chat_preference))
                     .apply();
             try {
-                chatHistory = new ChatHistoryManager(historyRepository, getString(R.string.new_chat));
+                chatHistory = new ChatHistoryManager(historyRepository, getString(R.string.new_chat),
+                    defaultSystemPrompt);
             } catch (org.json.JSONException retryError) {
                 throw new IllegalStateException("Could not initialize chat history", retryError);
             }
         }
-        systemPromptInput.setText(systemPrompt);
+        systemPromptInput.setText(defaultSystemPrompt);
+        chatPromptPreview = findViewById(R.id.chat_prompt_preview);
+        editChatPromptButton = findViewById(R.id.edit_chat_prompt);
+        editChatPromptButton.setOnClickListener(view -> editChatPrompt());
         chatTab.setOnClickListener(view -> showPage(chatContent));
         historyTab.setOnClickListener(view -> {
             renderChatHistory();
@@ -140,7 +154,7 @@ public class MainActivity extends AppCompatActivity {
         sendButton.setOnClickListener(view -> sendQuestion());
         stopButton.setOnClickListener(view -> stopResponse());
         newChatButton.setOnClickListener(view -> startNewChat());
-        refreshButton.setOnClickListener(view -> connect());
+        refreshButton.setOnClickListener(view -> connectWithPermission());
         input.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 sendQuestion();
@@ -150,7 +164,60 @@ public class MainActivity extends AppCompatActivity {
         });
 
         status.setText(R.string.status_connecting);
-        connect();
+        connectWithPermission();
+    }
+
+    // ---------------------------------------------------------------- local network permission
+    // Android 17+ blocks apps (targeting SDK 37) from talking to PCs on the local network until
+    // the user allows it. Without the permission Android shows its own "choose a device" picker
+    // and the app finds at most one PC. Ask once, then search for every PC.
+
+    private final ActivityResultLauncher<String[]> localNetworkPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
+                    result -> {
+                        if (Ollama4School.hasLocalNetworkPermission(this)) {
+                            connect();
+                        } else {
+                            showPermissionNeeded();
+                        }
+                    });
+
+    /** Asks for local network access if it is still missing, then connects. */
+    private void connectWithPermission() {
+        String[] missing = Ollama4School.missingPermissions(this);
+        if (missing.length == 0) {
+            connect();
+        } else {
+            localNetworkPermission.launch(missing);
+        }
+    }
+
+    private void showPermissionNeeded() {
+        // After the second "Don't allow" Android stops showing the prompt: send the user to Settings.
+        boolean canAskAgain = shouldShowRequestPermissionRationale(Ollama4School.LOCAL_NETWORK_PERMISSION);
+        status.setText(canAskAgain ? R.string.status_permission_needed : R.string.status_permission_settings);
+        status.setClickable(true);
+        status.setOnClickListener(view -> {
+            if (Ollama4School.hasLocalNetworkPermission(this)) {
+                connect();
+            } else if (canAskAgain) {
+                connectWithPermission();
+            } else {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+            }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Back from Settings with the permission turned on: connect without another tap.
+        if (ai == null && !connectionAttemptInProgress
+                && Ollama4School.missingPermissions(this).length == 0
+                && getString(R.string.status_permission_settings).contentEquals(status.getText())) {
+            connect();
+        }
     }
 
     private void connect() {
@@ -169,10 +236,8 @@ public class MainActivity extends AppCompatActivity {
                 final boolean firstConnect = client == null;
                 if (client != null) {
                     client.refreshServers(this);
-                    client.setSystemPrompt(systemPrompt);
                 } else {
                     client = Ollama4School.connect(this);
-                    client.setSystemPrompt(systemPrompt);
                     if (destroyed) {
                         client.cancel();
                         return;
@@ -220,7 +285,7 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         status.setText(getString(R.string.status_refresh_failed, e.getMessage()));
                     }
-                    status.setOnClickListener(view -> connect());
+                    status.setOnClickListener(view -> connectWithPermission());
                     status.setClickable(true);
                     updateControls();
                 });
@@ -301,6 +366,7 @@ public class MainActivity extends AppCompatActivity {
         StringBuilder responseText = new StringBuilder();
         StringBuilder thinkingText = new StringBuilder();
         List<ChatMessage> requestHistory = new ArrayList<>(session.messages);
+        String chatPrompt = session.systemPrompt;
         stopRequested = false;
         busy = true;
         streaming = true;
@@ -309,7 +375,7 @@ public class MainActivity extends AppCompatActivity {
 
         io.execute(() -> {
             try {
-                chatService.streamResponse(client, systemPrompt, requestHistory,
+                chatService.streamResponse(client, chatPrompt, requestHistory,
                         new OllamaOkHttpClient.StreamListener() {
                     @Override
                     public void onContent(String token) {
@@ -443,8 +509,58 @@ public class MainActivity extends AppCompatActivity {
         showPage(chatContent);
     }
 
+    /** Opens an editor for the current chat's own system prompt. */
+    private void editChatPrompt() {
+        ChatSession session = chatHistory.getCurrentChat();
+        if (session == null || busy) {
+            return;
+        }
+        EditText editor = new EditText(this);
+        editor.setText(session.systemPrompt);
+        editor.setHint(R.string.system_prompt_hint);
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        editor.setMinLines(3);
+        editor.setMaxLines(8);
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        LinearLayout frame = new LinearLayout(this);
+        frame.setPadding(dp(20), dp(8), dp(20), 0);
+        frame.addView(editor, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.chat_prompt_dialog_title)
+                .setMessage(R.string.chat_prompt_dialog_message)
+                .setView(frame)
+                .setPositiveButton(R.string.chat_prompt_save, (dialog, which) ->
+                        saveChatPrompt(session, editor.getText().toString().trim()))
+                .setNeutralButton(R.string.chat_prompt_reset, (dialog, which) ->
+                        saveChatPrompt(session, chatHistory.getDefaultSystemPrompt()))
+                .setNegativeButton(R.string.chat_prompt_cancel, null)
+                .show();
+    }
+
+    private void saveChatPrompt(ChatSession session, String prompt) {
+        try {
+            chatHistory.setSystemPrompt(session, prompt);
+        } catch (org.json.JSONException e) {
+            reportChatHistorySaveFailure(e);
+        }
+        updateChatPromptPreview();
+    }
+
+    private void updateChatPromptPreview() {
+        ChatSession session = chatHistory.getCurrentChat();
+        String prompt = session == null ? null : session.systemPrompt;
+        chatPromptPreview.setText(prompt == null || prompt.isEmpty()
+                ? getString(R.string.chat_prompt_empty)
+                : getString(R.string.chat_prompt_preview, prompt.replace('\n', ' ')));
+    }
+
     private void renderMessages() {
         messages.removeAllViews();
+        updateChatPromptPreview();
         ChatSession session = chatHistory.getCurrentChat();
         if (session == null) {
             return;
@@ -491,14 +607,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveSettings() {
-        systemPrompt = systemPromptInput.getText().toString().trim();
+        // The default only applies to chats created from now on; existing chats keep their prompt.
+        defaultSystemPrompt = systemPromptInput.getText().toString().trim();
+        chatHistory.setDefaultSystemPrompt(defaultSystemPrompt);
         getPreferences(MODE_PRIVATE).edit()
-                .putString(getString(R.string.system_prompt_preference), systemPrompt)
+                .putString(getString(R.string.system_prompt_preference), defaultSystemPrompt)
                 .apply();
-        Ollama4School client = ai;
-        if (client != null) {
-            client.setSystemPrompt(systemPrompt);
-        }
         showPage(chatContent);
     }
 
@@ -601,6 +715,7 @@ public class MainActivity extends AppCompatActivity {
     private void updateControls() {
         sendButton.setEnabled(ai != null && !busy);
         newChatButton.setEnabled(!busy);
+        editChatPromptButton.setEnabled(!busy);
         saveSettingsButton.setEnabled(!busy);
         refreshButton.setEnabled(!busy && !connectionAttemptInProgress);
         historyTab.setEnabled(!busy);
