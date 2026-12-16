@@ -9,6 +9,10 @@
     <string name="system_prompt_title">System prompt</string>
     <string name="system_prompt_description">Set how the AI should behave in this chat. Changes apply to future messages.</string>
     <string name="system_prompt_hint">Describe how the AI should respond...</string>
+    <string name="model_title">Model</string>
+    <string name="model_description">Models loaded in memory are listed first and answer without a loading delay. Only models installed on every PC are shown.</string>
+    <string name="model_loaded_suffix">%1$s  (loaded)</string>
+    <string name="model_preference">model</string>
     <string name="save_settings">Save settings</string>
     <string name="thinking_show">Thinking ▸</string>
     <string name="thinking_hide">Thinking ▾</string>

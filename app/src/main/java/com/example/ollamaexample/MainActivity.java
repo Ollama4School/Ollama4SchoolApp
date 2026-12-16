@@ -9,9 +9,12 @@ import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.util.Log;
@@ -43,6 +46,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView status;
     private EditText input;
     private EditText systemPromptInput;
+    private Spinner modelSpinner;
+    private List<Ollama4School.ModelInfo> modelOptions = new ArrayList<>();
     private LinearLayout messages;
     private LinearLayout chatHistoryList;
     private ScrollView chatScroll;
@@ -83,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
         status = findViewById(R.id.status);
         input = findViewById(R.id.input);
         systemPromptInput = findViewById(R.id.system_prompt);
+        modelSpinner = findViewById(R.id.model_spinner);
         messages = findViewById(R.id.messages);
         chatHistoryList = findViewById(R.id.chat_history_list);
         chatScroll = findViewById(R.id.chat_scroll);
@@ -160,6 +166,7 @@ public class MainActivity extends AppCompatActivity {
         io.execute(() -> {
             try {
                 Ollama4School client = ai;
+                final boolean firstConnect = client == null;
                 if (client != null) {
                     client.refreshServers(this);
                     client.setSystemPrompt(systemPrompt);
@@ -183,6 +190,24 @@ public class MainActivity extends AppCompatActivity {
                     connectionAttemptInProgress = false;
                     updateControls();
                 });
+
+                if (firstConnect) {
+                    // connect() returns right after the first PC answers; look again, more
+                    // thoroughly, so PCs that answered a moment later are used as well.
+                    try {
+                        activeClient.refreshServers(this);
+                        runOnUiThread(() -> {
+                            if (!destroyed && !connectionAttemptInProgress && !busy) {
+                                connectedStatus = getString(R.string.status_connected,
+                                        activeClient.getServers().size());
+                                status.setText(connectedStatus);
+                            }
+                        });
+                    } catch (IOException ignored) {
+                        // keep the PCs we already have
+                    }
+                }
+                loadModels(activeClient);
             } catch (IOException e) {
                 Log.e("MainActivity", "connect() failed", e);
                 runOnUiThread(() -> {
@@ -200,6 +225,62 @@ public class MainActivity extends AppCompatActivity {
                     updateControls();
                 });
             }
+        });
+    }
+
+    /** Fills the model picker: models loaded in memory first, then the rest alphabetically. Runs on the io thread. */
+    private void loadModels(Ollama4School client) {
+        final List<Ollama4School.ModelInfo> models;
+        try {
+            models = client.listModels();
+        } catch (IOException e) {
+            Log.w("MainActivity", "Could not list models", e);
+            return;
+        }
+        if (models.isEmpty()) {
+            return;
+        }
+        String saved = getPreferences(MODE_PRIVATE).getString(getString(R.string.model_preference), null);
+        runOnUiThread(() -> {
+            if (destroyed) {
+                return;
+            }
+            modelOptions = models;
+            List<String> labels = new ArrayList<>();
+            int savedIndex = -1;
+            int currentIndex = -1;
+            for (int i = 0; i < models.size(); i++) {
+                Ollama4School.ModelInfo info = models.get(i);
+                labels.add(info.loaded ? getString(R.string.model_loaded_suffix, info.name) : info.name);
+                if (info.name.equals(saved)) {
+                    savedIndex = i;
+                }
+                if (info.name.equals(client.getModel())) {
+                    currentIndex = i;
+                }
+            }
+            // the user's choice, else what the library picked (the loaded model), else the top entry
+            int selected = savedIndex >= 0 ? savedIndex : (currentIndex >= 0 ? currentIndex : 0);
+            client.setModel(models.get(selected).name);
+            modelSpinner.setOnItemSelectedListener(null);
+            modelSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, labels));
+            modelSpinner.setSelection(selected, false);
+            modelSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    String name = modelOptions.get(position).name;
+                    if (name.equals(client.getModel())) {
+                        return;
+                    }
+                    client.setModel(name);
+                    getPreferences(MODE_PRIVATE).edit()
+                            .putString(getString(R.string.model_preference), name)
+                            .apply();
+                }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) { }
+            });
         });
     }
 
